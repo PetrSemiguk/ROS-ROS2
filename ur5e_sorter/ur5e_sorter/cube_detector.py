@@ -14,6 +14,11 @@ COLORS = {
 DRAW = {'red': (0, 0, 255), 'green': (0, 255, 0), 'blue': (255, 0, 0)}  # BGR
 MIN_AREA, MAX_AREA = 200, 3000  # pixels: cubes only, ignore big bins and noise
 
+# camera model: overhead camera looking straight down (values from sorting_world.sdf)
+CAM_X, CAM_Y, CAM_Z = 0.5, 0.0, 1.2   # camera position in world, m
+HFOV = 0.9                             # horizontal field of view, rad
+CUBE_TOP_Z = 0.24                      # table top 0.20 + cube 0.04, m
+
 
 class CubeDetector(Node):
     def __init__(self):
@@ -23,12 +28,21 @@ class CubeDetector(Node):
         self.pub = self.create_publisher(Image, '/cube_detector/debug', 10)
         self.get_logger().info('Cube detector started')
 
+    def pixel_to_world(self, u, v, img_w, img_h):
+        """Pinhole model: convert pixel (u, v) to table coordinates (x, y) in meters."""
+        f = (img_w / 2) / np.tan(HFOV / 2)       # focal length, px
+        k = (CAM_Z - CUBE_TOP_Z) / f             # meters per pixel at cube height
+        x = CAM_X - (v - img_h / 2) * k          # image down  = world -x
+        y = CAM_Y - (u - img_w / 2) * k          # image right = world -y
+        return round(float(x), 3), round(float(y), 3)
+
     def on_image(self, msg):
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        img_h, img_w = hsv.shape[:2]
         found = []
         for color, ranges in COLORS.items():
-            mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
+            mask = np.zeros((img_h, img_w), dtype=np.uint8)
             for lo, hi in ranges:
                 mask |= cv2.inRange(hsv, np.array(lo), np.array(hi))
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -37,14 +51,15 @@ class CubeDetector(Node):
                 if not MIN_AREA < area < MAX_AREA:
                     continue
                 x, y, w, h = cv2.boundingRect(c)
-                H, W = mask.shape
-                if x <= 1 or y <= 1 or x + w >= W - 1 or y + h >= H - 1:
+                if x <= 1 or y <= 1 or x + w >= img_w - 1 or y + h >= img_h - 1:
                     continue  # touches image border: cut-off object, skip
                 m = cv2.moments(c)
                 u, v = int(m['m10'] / m['m00']), int(m['m01'] / m['m00'])  # pixel center
-                found.append((color, u, v, int(area)))
+                wx, wy = self.pixel_to_world(u, v, img_w, img_h)
+                found.append((color, wx, wy))
                 cv2.rectangle(frame, (x, y), (x + w, y + h), DRAW[color], 2)
-                cv2.putText(frame, color, (x, y - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, DRAW[color], 1)
+                cv2.putText(frame, f'{color} ({wx}, {wy})', (x, y - 5),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, DRAW[color], 1)
         self.get_logger().info(f'{len(found)} cubes: {found}', throttle_duration_sec=2.0)
         self.pub.publish(self.bridge.cv2_to_imgmsg(frame, encoding='bgr8'))
 
