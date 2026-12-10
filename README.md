@@ -8,7 +8,7 @@ A UR5e robotic arm sorts colored cubes into bins in a Gazebo simulation.
 - [x] Stage 0: repository and workspace setup
 - [x] Stage 1: UR5e in Gazebo + MoveIt
 - [x] Stage 2: Python node for arm motion
-- [ ] Stage 3: world and computer vision
+- [x] Stage 3: world and computer vision
 - [ ] Stage 4: pick and place one cube
 - [ ] Stage 5: full color sorting
 

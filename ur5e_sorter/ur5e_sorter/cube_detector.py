@@ -1,8 +1,10 @@
+import json
 import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
+from std_msgs.msg import String
 from cv_bridge import CvBridge
 
 # HSV ranges (OpenCV hue is 0..179). Red wraps around 0, so it has two ranges.
@@ -26,6 +28,8 @@ class CubeDetector(Node):
         self.bridge = CvBridge()
         self.sub = self.create_subscription(Image, '/camera/image', self.on_image, 10)
         self.pub = self.create_publisher(Image, '/cube_detector/debug', 10)
+        # detected cubes as JSON: [{"color": "red", "x": 0.45, "y": -0.1}, ...]
+        self.cubes_pub = self.create_publisher(String, '/cubes', 10)
         self.get_logger().info('Cube detector started')
 
     def pixel_to_world(self, u, v, img_w, img_h):
@@ -62,6 +66,8 @@ class CubeDetector(Node):
                             cv2.FONT_HERSHEY_SIMPLEX, 0.45, DRAW[color], 1)
         self.get_logger().info(f'{len(found)} cubes: {found}', throttle_duration_sec=2.0)
         self.pub.publish(self.bridge.cv2_to_imgmsg(frame, encoding='bgr8'))
+        cubes = [{'color': c, 'x': x, 'y': y} for c, x, y in found]
+        self.cubes_pub.publish(String(data=json.dumps(cubes)))
 
 
 def main():
