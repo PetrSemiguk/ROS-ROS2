@@ -26,6 +26,7 @@ setup(
     entry_points={
         'console_scripts': [
              'move_to_pose = ur5e_sorter.move_to_pose:main',
+             'cube_detector = ur5e_sorter.cube_detector:main',
         ],
     },
 )

@@ -1,0 +1,55 @@
+import cv2
+import numpy as np
+import rclpy
+from rclpy.node import Node
+from sensor_msgs.msg import Image
+from cv_bridge import CvBridge
+
+# HSV ranges (OpenCV hue is 0..179). Red wraps around 0, so it has two ranges.
+COLORS = {
+    'red':   [((0, 120, 70), (10, 255, 255)), ((170, 120, 70), (179, 255, 255))],
+    'green': [((40, 120, 70), (80, 255, 255))],
+    'blue':  [((100, 120, 70), (130, 255, 255))],
+}
+DRAW = {'red': (0, 0, 255), 'green': (0, 255, 0), 'blue': (255, 0, 0)}  # BGR
+MIN_AREA, MAX_AREA = 200, 3000  # pixels: cubes only, ignore big bins and noise
+
+
+class CubeDetector(Node):
+    def __init__(self):
+        super().__init__('cube_detector')
+        self.bridge = CvBridge()
+        self.sub = self.create_subscription(Image, '/camera/image', self.on_image, 10)
+        self.pub = self.create_publisher(Image, '/cube_detector/debug', 10)
+        self.get_logger().info('Cube detector started')
+
+    def on_image(self, msg):
+        frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        found = []
+        for color, ranges in COLORS.items():
+            mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
+            for lo, hi in ranges:
+                mask |= cv2.inRange(hsv, np.array(lo), np.array(hi))
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            for c in contours:
+                area = cv2.contourArea(c)
+                if not MIN_AREA < area < MAX_AREA:
+                    continue
+                x, y, w, h = cv2.boundingRect(c)
+                H, W = mask.shape
+                if x <= 1 or y <= 1 or x + w >= W - 1 or y + h >= H - 1:
+                    continue  # touches image border: cut-off object, skip
+                m = cv2.moments(c)
+                u, v = int(m['m10'] / m['m00']), int(m['m01'] / m['m00'])  # pixel center
+                found.append((color, u, v, int(area)))
+                cv2.rectangle(frame, (x, y), (x + w, y + h), DRAW[color], 2)
+                cv2.putText(frame, color, (x, y - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, DRAW[color], 1)
+        self.get_logger().info(f'{len(found)} cubes: {found}', throttle_duration_sec=2.0)
+        self.pub.publish(self.bridge.cv2_to_imgmsg(frame, encoding='bgr8'))
+
+
+def main():
+    rclpy.init()
+    rclpy.spin(CubeDetector())
+    rclpy.shutdown()
