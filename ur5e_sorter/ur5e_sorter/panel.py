@@ -10,7 +10,7 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from cv_bridge import CvBridge
 
-KEYS = {ord('r'): 'red', ord('g'): 'green', ord('b'): 'blue'}
+KEYS = {ord('r'): 'red', ord('g'): 'green', ord('b'): 'blue', ord('s'): 'all'}
 W_LOG = 420   # width of the text panel, px
 
 
@@ -24,7 +24,7 @@ class Panel(Node):
         self.busy = False
         self.create_subscription(Image, '/cube_detector/debug', self.on_image, 10)
         self.create_subscription(String, '/cubes', lambda m: setattr(self, 'cubes', json.loads(m.data)), 10)
-        self.say('Panel ready. R/G/B = pick, Q = quit')
+        self.say('Panel ready. R/G/B = pick, S = sort all, Q = quit')
 
     def on_image(self, msg):
         self.frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
@@ -37,11 +37,11 @@ class Panel(Node):
             self.say('Busy, wait...')
             return
         self.busy = True
-        self.say(f'>>> pick {color}')
+        self.say('>>> sort all' if color == 'all' else f'>>> pick {color}')
+        cmd = ['ros2', 'run', 'ur5e_sorter'] + (['sort_all'] if color == 'all' else ['pick_cube', color])
 
-        def run():   # run pick_cube in background and stream its output into the log
-            p = subprocess.Popen(['ros2', 'run', 'ur5e_sorter', 'pick_cube', color],
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        def run():   # run the command in background and stream its output into the log
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             for line in p.stdout:
                 line = line.strip()
                 if line:

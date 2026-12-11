@@ -15,9 +15,9 @@ from moveit_msgs.msg import (Constraints, PositionConstraint, OrientationConstra
 from moveit_msgs.srv import GetCartesianPath
 from shape_msgs.msg import SolidPrimitive
 
-HOVER_Z, LOW_Z, DROP_Z = 0.40, 0.30, 0.30
+HOVER_Z, LOW_Z = 0.40, 0.30
 BINS = {'red': (0.0, -0.5), 'green': (-0.45, 0.0), 'blue': (0.0, 0.5)}
-SPEED = 1.0                    # 0..1, share of max joint velocity/acceleration
+SPEED = 0.8                    # 0..1, share of max joint velocity/acceleration
 POSES_FILE = os.path.expanduser('~/ros2_ws/src/ROS-ROS2/ur5e_sorter/config/poses.yaml')
 
 
@@ -88,7 +88,9 @@ class Picker(Node):
             for j, p in zip(self.poses['joints'], self.poses['poses'][name])])]
         self.get_logger().info(f'-> pose {name}')
         if not self.execute(g):
-            sys.exit(f'pose {name} failed')
+            self.get_logger().info(f'   pose {name}: retry')
+            if not self.execute(g):
+                sys.exit(f'pose {name} failed')
 
     def line(self, x, y, z):
         """Straight-line (Cartesian) move of the flange, no planner. Falls back to move()."""
@@ -119,26 +121,20 @@ def magnet(action, color):
     subprocess.run(['gz', 'topic', '-t', f'/sorter/{action}_{color}', '-m', 'gz.msgs.Empty', '-p', ''])
 
 
-def main():
-    color = sys.argv[1] if len(sys.argv) > 1 else 'red'
-    if color not in BINS:
-        sys.exit(f'Unknown color {color}, use: {list(BINS)}')
-    rclpy.init()
-    n = Picker()
-    n.get_logger().info('Waiting for MoveIt and /cubes...')
-    n.client.wait_for_server()
-    while not n.cubes:
+def wait_cubes(n, timeout=3.0):
+    """Wait for a fresh /cubes message; return [] if the table stays empty."""
+    n.cubes = []
+    end = time.time() + timeout
+    while not n.cubes and time.time() < end:
         rclpy.spin_once(n, timeout_sec=0.5)
+    return [c for c in n.cubes if c['color'] in BINS]
 
-    target = next((c for c in n.cubes if c['color'] == color), None)
-    if target is None:
-        sys.exit(f'No {color} cube found, seen: {[c["color"] for c in n.cubes]}')
-    x, y = target['x'], target['y']
+
+def pick_one(n, cube):
+    """One full cycle for one detected cube. Returns cycle time, s."""
+    color, x, y = cube['color'], cube['x'], cube['y']
     n.get_logger().info(f'{color} cube at ({x}, {y}) -> bin_{color}')
-
-    n.go('home')
     t0 = time.time()
-
     n.go('pre_pick')           # fixed pose above the table
     n.line(x, y, HOVER_Z)      # short straight move over the cube
     n.line(x, y, LOW_Z)        # straight down
@@ -147,7 +143,48 @@ def main():
     n.go(f'bin_{color}')       # fixed pose over the bin: base rotation only
     magnet('detach', color)    # drop from hover height
     n.go('home')
-    n.get_logger().info(f'{color} cube sorted in {time.time() - t0:.1f} s')
+    dt = time.time() - t0
+    n.get_logger().info(f'{color} cube sorted in {dt:.1f} s')
+    return dt
+
+
+def start_node():
+    rclpy.init()
+    n = Picker()
+    n.get_logger().info('Waiting for MoveIt and /cubes...')
+    n.client.wait_for_server()
+    n.go('home')
+    return n
+
+
+def main():
+    """pick_cube <color>: sort one cube of the given color."""
+    color = sys.argv[1] if len(sys.argv) > 1 else 'red'
+    if color not in BINS:
+        sys.exit(f'Unknown color {color}, use: {list(BINS)}')
+    n = start_node()
+    cubes = wait_cubes(n)
+    cube = next((c for c in cubes if c['color'] == color), None)
+    if cube is None:
+        sys.exit(f'No {color} cube found, seen: {[c["color"] for c in cubes]}')
+    pick_one(n, cube)
+    rclpy.shutdown()
+
+
+def sort_all():
+    """Sort every cube on the table, one by one, until the camera sees none."""
+    n = start_node()
+    times = []
+    while True:
+        cubes = wait_cubes(n)
+        if not cubes:
+            break
+        times.append(pick_one(n, cubes[0]))
+    if times:
+        n.get_logger().info(f'Table clear: {len(times)} cubes in {sum(times):.1f} s, '
+                            f'avg {sum(times) / len(times):.1f} s/cube')
+    else:
+        n.get_logger().info('Table is already empty')
     rclpy.shutdown()
 
 

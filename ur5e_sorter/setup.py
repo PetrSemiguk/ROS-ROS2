@@ -38,6 +38,7 @@ setup(
              'panel = ur5e_sorter.panel:main',
              'teach_poses = ur5e_sorter.teach_poses:main',
              'tour = ur5e_sorter.pick_cube:tour',
+             'sort_all = ur5e_sorter.pick_cube:sort_all',
         ],
     },
 )
