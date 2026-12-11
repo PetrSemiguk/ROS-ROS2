@@ -1,0 +1,8 @@
+# Taught poses (joint space). All share one arm configuration; only the base rotates.
+joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+poses:
+  home:      [-2.8409, -1.4461, -1.9129, -1.3534, 1.5708, -1.2701]   # = pre_pick
+  pre_pick:  [-2.8409, -1.4461, -1.9129, -1.3534, 1.5708, -1.2701]   # above table center
+  bin_red:   [-4.4117, -1.4461, -1.9129, -1.3534, 1.5708, -1.2701]   # -90 deg
+  bin_blue:  [-1.2701, -1.4461, -1.9129, -1.3534, 1.5708, -1.2701]   # +90 deg
+  bin_green: [ 0.3007, -1.4461, -1.9129, -1.3534, 1.5708, -1.2701]   # 180 deg

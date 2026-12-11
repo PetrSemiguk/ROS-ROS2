@@ -15,6 +15,7 @@ setup(
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'worlds'), glob('worlds/*.sdf')),
         ('share/' + package_name + '/urdf', glob('urdf/*')),
+        ('share/' + package_name + '/config', glob('config/*')),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
@@ -35,6 +36,8 @@ setup(
              'add_table = ur5e_sorter.add_table:main',
              'pick_cube = ur5e_sorter.pick_cube:main',
              'panel = ur5e_sorter.panel:main',
+             'teach_poses = ur5e_sorter.teach_poses:main',
+             'tour = ur5e_sorter.pick_cube:tour',
         ],
     },
 )

@@ -1,23 +1,24 @@
 import json
+import os
 import subprocess
 import sys
+import time
 import rclpy
+import yaml
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from std_msgs.msg import String
 from geometry_msgs.msg import PoseStamped
-from moveit_msgs.action import MoveGroup
-from moveit_msgs.msg import Constraints, PositionConstraint, OrientationConstraint, MoveItErrorCodes
-from shape_msgs.msg import SolidPrimitive
-import time
+from moveit_msgs.action import MoveGroup, ExecuteTrajectory
+from moveit_msgs.msg import (Constraints, PositionConstraint, OrientationConstraint,
+                             JointConstraint, MoveItErrorCodes)
 from moveit_msgs.srv import GetCartesianPath
-from moveit_msgs.action import ExecuteTrajectory
+from shape_msgs.msg import SolidPrimitive
 
 HOVER_Z, LOW_Z, DROP_Z = 0.40, 0.30, 0.30
-HOME = (0.3, 0.0, 0.5)
 BINS = {'red': (0.0, -0.5), 'green': (-0.45, 0.0), 'blue': (0.0, 0.5)}
-VIA = {'green': (0.0, 0.45)}   # side waypoint for bins behind the robot
 SPEED = 1.0                    # 0..1, share of max joint velocity/acceleration
+POSES_FILE = os.path.expanduser('~/ros2_ws/src/ROS-ROS2/ur5e_sorter/config/poses.yaml')
 
 
 class Picker(Node):
@@ -26,6 +27,7 @@ class Picker(Node):
         self.client = ActionClient(self, MoveGroup, 'move_action')
         self.cart_srv = self.create_client(GetCartesianPath, 'compute_cartesian_path')
         self.exec_client = ActionClient(self, ExecuteTrajectory, 'execute_trajectory')
+        self.poses = yaml.safe_load(open(POSES_FILE))
         self.cubes = []
         self.create_subscription(String, '/cubes', self.on_cubes, 10)
 
@@ -46,7 +48,7 @@ class Picker(Node):
                                     orientation=pose.pose.orientation,
                                     absolute_x_axis_tolerance=0.05,
                                     absolute_y_axis_tolerance=0.05,
-                                    absolute_z_axis_tolerance=0.1)  # any rotation around the flange
+                                    absolute_z_axis_tolerance=0.1)   # keep flange yaw fixed
 
         g = MoveGroup.Goal()
         r = g.request
@@ -59,18 +61,34 @@ class Picker(Node):
         g.planning_options.plan_only = False
         return g
 
+    def execute(self, goal):
+        send = self.client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(self, send)
+        handle = send.result()
+        if not handle or not handle.accepted:
+            return False
+        res = handle.get_result_async()
+        rclpy.spin_until_future_complete(self, res)
+        return res.result().result.error_code.val == MoveItErrorCodes.SUCCESS
+
     def move(self, x, y, z, tries=3):
+        """Planner move to a Cartesian pose (fallback only)."""
         for i in range(1, tries + 1):
             self.get_logger().info(f'-> ({x:.3f}, {y:.3f}, {z:.2f}) try {i}')
-            send = self.client.send_goal_async(self.goal(x, y, z))
-            rclpy.spin_until_future_complete(self, send)
-            handle = send.result()
-            if handle and handle.accepted:
-                res = handle.get_result_async()
-                rclpy.spin_until_future_complete(self, res)
-                if res.result().result.error_code.val == MoveItErrorCodes.SUCCESS:
-                    return
+            if self.execute(self.goal(x, y, z)):
+                return
         sys.exit(f'move to ({x}, {y}, {z}) failed {tries} times, stopping')
+
+    def go(self, name):
+        """Move to a taught joint-space pose from config/poses.yaml."""
+        g = self.goal(0, 0, 0)                     # reuse speed/group settings
+        g.request.goal_constraints = [Constraints(joint_constraints=[
+            JointConstraint(joint_name=j, position=p, tolerance_above=0.01,
+                            tolerance_below=0.01, weight=1.0)
+            for j, p in zip(self.poses['joints'], self.poses['poses'][name])])]
+        self.get_logger().info(f'-> pose {name}')
+        if not self.execute(g):
+            sys.exit(f'pose {name} failed')
 
     def line(self, x, y, z):
         """Straight-line (Cartesian) move of the flange, no planner. Falls back to move()."""
@@ -91,8 +109,7 @@ class Picker(Node):
             self.get_logger().info('   line failed, using planner')
             return self.move(x, y, z)
         self.get_logger().info(f'=> line to ({x:.3f}, {y:.3f}, {z:.2f})')
-        goal = ExecuteTrajectory.Goal(trajectory=res.solution)
-        send = self.exec_client.send_goal_async(goal)
+        send = self.exec_client.send_goal_async(ExecuteTrajectory.Goal(trajectory=res.solution))
         rclpy.spin_until_future_complete(self, send)
         r = send.result().get_result_async()
         rclpy.spin_until_future_complete(self, r)
@@ -117,26 +134,28 @@ def main():
     if target is None:
         sys.exit(f'No {color} cube found, seen: {[c["color"] for c in n.cubes]}')
     x, y = target['x'], target['y']
-    bx, by = BINS[color]
-    via = VIA.get(color)
-    n.get_logger().info(f'{color} cube at ({x}, {y}) -> bin ({bx}, {by})')
+    n.get_logger().info(f'{color} cube at ({x}, {y}) -> bin_{color}')
 
-    n.move(*HOME)
-
+    n.go('home')
     t0 = time.time()
 
-    n.move(x, y, HOVER_Z)      # above the cube (planner)
+    n.go('pre_pick')           # fixed pose above the table
+    n.line(x, y, HOVER_Z)      # short straight move over the cube
     n.line(x, y, LOW_Z)        # straight down
     magnet('attach', color)
     n.line(x, y, HOVER_Z)      # straight up
-    if via:
-        n.move(*via, HOVER_Z)
-    n.move(bx, by, HOVER_Z)    # over the bin (planner)
-    n.line(bx, by, DROP_Z)     # straight down
-    magnet('detach', color)
-    n.line(bx, by, HOVER_Z)    # straight up
-    if via:
-        n.move(*via, HOVER_Z)
-    n.move(*HOME)
+    n.go(f'bin_{color}')       # fixed pose over the bin: base rotation only
+    magnet('detach', color)    # drop from hover height
+    n.go('home')
     n.get_logger().info(f'{color} cube sorted in {time.time() - t0:.1f} s')
+    rclpy.shutdown()
+
+
+def tour():
+    """Test: visit the taught poses in joint space."""
+    rclpy.init()
+    n = Picker()
+    n.client.wait_for_server()
+    for p in ['home', 'bin_red', 'home', 'bin_blue', 'home', 'bin_green', 'home']:
+        n.go(p)
     rclpy.shutdown()
