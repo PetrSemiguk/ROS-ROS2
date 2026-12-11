@@ -6,6 +6,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from cv_bridge import CvBridge
+from ur5e_sorter_interfaces.msg import DetectedObject, DetectedObjectArray
 
 # HSV ranges (OpenCV hue is 0..179). Red wraps around 0, so it has two ranges.
 COLORS = {
@@ -30,6 +31,7 @@ class CubeDetector(Node):
         self.pub = self.create_publisher(Image, '/cube_detector/debug', 10)
         # detected cubes as JSON: [{"color": "red", "x": 0.45, "y": -0.1}, ...]
         self.cubes_pub = self.create_publisher(String, '/cubes', 10)
+        self.det_pub = self.create_publisher(DetectedObjectArray, '/detections', 10)
         self.get_logger().info('Cube detector started')
 
     def pixel_to_world(self, u, v, img_w, img_h):
@@ -68,6 +70,14 @@ class CubeDetector(Node):
         self.pub.publish(self.bridge.cv2_to_imgmsg(frame, encoding='bgr8'))
         cubes = [{'color': c, 'x': x, 'y': y} for c, x, y in found]
         self.cubes_pub.publish(String(data=json.dumps(cubes)))
+        arr = DetectedObjectArray()
+        arr.header = msg.header                 # same timestamp as the camera frame
+        arr.header.frame_id = 'world'
+        for c, x, y in found:
+            o = DetectedObject(label=c, ok=True, confidence=1.0)
+            o.position.x, o.position.y, o.position.z = float(x), float(y), CUBE_TOP_Z
+            arr.objects.append(o)
+        self.det_pub.publish(arr)
 
 
 def main():

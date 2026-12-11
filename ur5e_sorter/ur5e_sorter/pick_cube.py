@@ -14,6 +14,7 @@ from moveit_msgs.msg import (Constraints, PositionConstraint, OrientationConstra
                              JointConstraint, MoveItErrorCodes)
 from moveit_msgs.srv import GetCartesianPath
 from shape_msgs.msg import SolidPrimitive
+from ur5e_sorter_interfaces.msg import DetectedObjectArray
 
 HOVER_Z, LOW_Z = 0.40, 0.30
 BINS = {'red': (0.0, -0.5), 'green': (-0.45, 0.0), 'blue': (0.0, 0.5)}
@@ -29,10 +30,11 @@ class Picker(Node):
         self.exec_client = ActionClient(self, ExecuteTrajectory, 'execute_trajectory')
         self.poses = yaml.safe_load(open(POSES_FILE))
         self.cubes = []
-        self.create_subscription(String, '/cubes', self.on_cubes, 10)
+        self.create_subscription(DetectedObjectArray, '/detections', self.on_cubes, 10)
 
     def on_cubes(self, msg):
-        self.cubes = json.loads(msg.data)
+        self.cubes = [{'color': o.label, 'x': o.position.x, 'y': o.position.y}
+                      for o in msg.objects if o.ok]
 
     def goal(self, x, y, z):
         """Flange (tool0) at (x, y, z), pointing straight down."""
@@ -82,6 +84,10 @@ class Picker(Node):
     def go(self, name):
         """Move to a taught joint-space pose from config/poses.yaml."""
         g = self.goal(0, 0, 0)                     # reuse speed/group settings
+        g.request.pipeline_id = 'pilz_industrial_motion_planner'
+        g.request.planner_id = 'PTP'               # straight joint-space interpolation, deterministic
+        g.request.max_velocity_scaling_factor = 0.6
+        g.request.max_acceleration_scaling_factor = 0.3   # gentle ramp: base must not lag > 0.2 rad
         g.request.goal_constraints = [Constraints(joint_constraints=[
             JointConstraint(joint_name=j, position=p, tolerance_above=0.01,
                             tolerance_below=0.01, weight=1.0)

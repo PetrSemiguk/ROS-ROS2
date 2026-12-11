@@ -9,6 +9,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from cv_bridge import CvBridge
+from ur5e_sorter_interfaces.msg import DetectedObjectArray
 
 KEYS = {ord('r'): 'red', ord('g'): 'green', ord('b'): 'blue', ord('s'): 'all'}
 W_LOG = 420   # width of the text panel, px
@@ -23,7 +24,8 @@ class Panel(Node):
         self.log = deque(maxlen=18)
         self.busy = False
         self.create_subscription(Image, '/cube_detector/debug', self.on_image, 10)
-        self.create_subscription(String, '/cubes', lambda m: setattr(self, 'cubes', json.loads(m.data)), 10)
+        self.create_subscription(DetectedObjectArray, '/detections', lambda m: setattr(self, 'cubes', [
+            {'color': o.label, 'x': o.position.x, 'y': o.position.y} for o in m.objects]), 10)
         self.say('Panel ready. R/G/B = pick, S = sort all, Q = quit')
 
     def on_image(self, msg):
@@ -56,7 +58,7 @@ class Panel(Node):
         side = np.full((480, W_LOG, 3), 30, np.uint8)
         y = 28
         cv2.putText(side, 'Cubes on table:', (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-        for c in self.cubes:
+        for c in list(self.cubes):
             y += 24
             cv2.putText(side, f"  {c['color']:6s} x={c['x']:.3f} y={c['y']:.3f}", (10, y),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200, 200, 200), 1)
@@ -65,7 +67,7 @@ class Panel(Node):
         cv2.putText(side, f'Robot: {status}', (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                     (0, 200, 255) if self.busy else (0, 220, 0), 2)
         y += 14
-        for line in self.log:
+        for line in list(self.log):   # copy: the log is filled from another thread
             y += 18
             cv2.putText(side, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (180, 180, 180), 1)
         return np.hstack([cam, side])
