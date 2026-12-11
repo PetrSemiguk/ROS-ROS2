@@ -27,4 +27,10 @@ def main():
     pub.publish(scene)
     rclpy.spin_once(node, timeout_sec=1.0)
     node.get_logger().info('Table added to planning scene')
+
+    import subprocess
+    for c in ('red', 'green', 'blue'):
+        subprocess.run(['gz', 'topic', '-t', f'/sorter/detach_{c}', '-m', 'gz.msgs.Empty', '-p', ''])
+    node.get_logger().info('All cubes detached')
+
     rclpy.shutdown()

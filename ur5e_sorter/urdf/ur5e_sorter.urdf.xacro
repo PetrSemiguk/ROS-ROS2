@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- Standard UR Gazebo robot + magnetic "gripper" (DetachableJoint per cube) -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg name)">
+  <xacro:include filename="$(find ur_simulation_gz)/urdf/ur_gz.urdf.xacro"/>
+
+  <xacro:macro name="magnet" params="color">
+    <gazebo>
+      <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
+        <parent_link>wrist_3_link</parent_link>
+        <child_model>cube_${color}</child_model>
+        <child_link>link</child_link>
+        <attach_topic>/sorter/attach_${color}</attach_topic>
+        <detach_topic>/sorter/detach_${color}</detach_topic>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:magnet color="red"/>
+  <xacro:magnet color="green"/>
+  <xacro:magnet color="blue"/>
+</robot>

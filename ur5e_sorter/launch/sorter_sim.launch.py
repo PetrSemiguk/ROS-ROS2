@@ -16,7 +16,9 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(PathJoinSubstitution(
             [FindPackageShare('ur_simulation_gz'), 'launch', 'ur_sim_control.launch.py'])),
         launch_arguments={'ur_type': 'ur5e', 'world_file': world,
-                          'launch_rviz': 'false'}.items())
+                    'description_file': PathJoinSubstitution(
+                        [FindPackageShare('ur5e_sorter'), 'urdf', 'ur5e_sorter.urdf.xacro']),
+                    'launch_rviz': 'false'}.items())
 
     # MoveIt + RViz
     moveit = IncludeLaunchDescription(
