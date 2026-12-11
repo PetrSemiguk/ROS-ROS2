@@ -1,4 +1,3 @@
-import json
 import os
 import subprocess
 import sys
@@ -7,7 +6,6 @@ import rclpy
 import yaml
 from rclpy.action import ActionClient
 from rclpy.node import Node
-from std_msgs.msg import String
 from geometry_msgs.msg import PoseStamped
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from moveit_msgs.msg import (Constraints, PositionConstraint, OrientationConstraint,
@@ -16,10 +14,15 @@ from moveit_msgs.srv import GetCartesianPath
 from shape_msgs.msg import SolidPrimitive
 from ur5e_sorter_interfaces.msg import DetectedObjectArray
 
-HOVER_Z, LOW_Z = 0.40, 0.30
-BINS = {'red': (0.0, -0.5), 'green': (-0.45, 0.0), 'blue': (0.0, 0.5)}
-SPEED = 0.8                    # 0..1, share of max joint velocity/acceleration
-POSES_FILE = os.path.expanduser('~/ros2_ws/src/ROS-ROS2/ur5e_sorter/config/poses.yaml')
+CFG_DIR = os.path.expanduser('~/ros2_ws/src/ROS-ROS2/ur5e_sorter/config')
+CFG = yaml.safe_load(open(os.path.join(CFG_DIR, 'sorter.yaml')))
+HOVER_Z = CFG['heights']['hover']
+LOW_Z = CFG['heights']['grasp']
+SPEED = CFG['motion']['cartesian_speed']
+PTP_VEL = CFG['motion']['ptp_velocity']
+PTP_ACC = CFG['motion']['ptp_acceleration']
+BINS = CFG['bins']                         # color -> taught pose name
+POSES_FILE = os.path.join(CFG_DIR, 'poses.yaml')
 
 
 class Picker(Node):
@@ -82,12 +85,12 @@ class Picker(Node):
         sys.exit(f'move to ({x}, {y}, {z}) failed {tries} times, stopping')
 
     def go(self, name):
-        """Move to a taught joint-space pose from config/poses.yaml."""
-        g = self.goal(0, 0, 0)                     # reuse speed/group settings
+        """Move to a taught joint-space pose from config/poses.yaml (Pilz PTP)."""
+        g = self.goal(0, 0, 0)                     # reuse group settings
         g.request.pipeline_id = 'pilz_industrial_motion_planner'
-        g.request.planner_id = 'PTP'               # straight joint-space interpolation, deterministic
-        g.request.max_velocity_scaling_factor = 0.6
-        g.request.max_acceleration_scaling_factor = 0.3   # gentle ramp: base must not lag > 0.2 rad
+        g.request.planner_id = 'PTP'
+        g.request.max_velocity_scaling_factor = PTP_VEL
+        g.request.max_acceleration_scaling_factor = PTP_ACC
         g.request.goal_constraints = [Constraints(joint_constraints=[
             JointConstraint(joint_name=j, position=p, tolerance_above=0.01,
                             tolerance_below=0.01, weight=1.0)
@@ -99,7 +102,7 @@ class Picker(Node):
                 sys.exit(f'pose {name} failed')
 
     def line(self, x, y, z):
-        """Straight-line (Cartesian) move of the flange, no planner. Falls back to move()."""
+        """Straight-line (Cartesian) move of the flange. Falls back to move()."""
         pose = self.goal(x, y, z).request.goal_constraints[0].position_constraints[0] \
             .constraint_region.primitive_poses[0]
         req = GetCartesianPath.Request()
@@ -128,7 +131,7 @@ def magnet(action, color):
 
 
 def wait_cubes(n, timeout=3.0):
-    """Wait for a fresh /cubes message; return [] if the table stays empty."""
+    """Wait for a fresh /detections message; return [] if the table stays empty."""
     n.cubes = []
     end = time.time() + timeout
     while not n.cubes and time.time() < end:
@@ -139,15 +142,15 @@ def wait_cubes(n, timeout=3.0):
 def pick_one(n, cube):
     """One full cycle for one detected cube. Returns cycle time, s."""
     color, x, y = cube['color'], cube['x'], cube['y']
-    n.get_logger().info(f'{color} cube at ({x}, {y}) -> bin_{color}')
+    n.get_logger().info(f'{color} cube at ({x:.3f}, {y:.3f}) -> {BINS[color]}')
     t0 = time.time()
-    n.go('pre_pick')           # fixed pose above the table
-    n.line(x, y, HOVER_Z)      # short straight move over the cube
-    n.line(x, y, LOW_Z)        # straight down
+    n.go('pre_pick')
+    n.line(x, y, HOVER_Z)
+    n.line(x, y, LOW_Z)
     magnet('attach', color)
-    n.line(x, y, HOVER_Z)      # straight up
-    n.go(f'bin_{color}')       # fixed pose over the bin: base rotation only
-    magnet('detach', color)    # drop from hover height
+    n.line(x, y, HOVER_Z)
+    n.go(BINS[color])
+    magnet('detach', color)
     n.go('home')
     dt = time.time() - t0
     n.get_logger().info(f'{color} cube sorted in {dt:.1f} s')
@@ -157,7 +160,7 @@ def pick_one(n, cube):
 def start_node():
     rclpy.init()
     n = Picker()
-    n.get_logger().info('Waiting for MoveIt and /cubes...')
+    n.get_logger().info('Waiting for MoveIt and /detections...')
     n.client.wait_for_server()
     n.go('home')
     return n
@@ -178,7 +181,7 @@ def main():
 
 
 def sort_all():
-    """Sort every cube on the table, one by one, until the camera sees none."""
+    """Sort every cube on the table until the camera sees none."""
     n = start_node()
     times = []
     while True:

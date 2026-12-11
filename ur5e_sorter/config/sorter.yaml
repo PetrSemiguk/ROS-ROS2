@@ -1,0 +1,12 @@
+# Sorting cell parameters. Edit here, not in code.
+heights:            # flange (tool0) Z in base frame, m
+  hover: 0.40       # travel / approach height
+  grasp: 0.30       # grasp height (cube top is at 0.24)
+motion:
+  cartesian_speed: 0.8        # 0..1, approach/retreat lines and fallback planner
+  ptp_velocity: 0.6           # 0..1, Pilz PTP between taught poses
+  ptp_acceleration: 0.3       # 0..1, keep low: base joint must not lag > 0.2 rad
+bins:               # class -> taught pose name in poses.yaml
+  red: bin_red
+  green: bin_green
+  blue: bin_blue
