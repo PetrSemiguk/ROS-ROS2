@@ -9,6 +9,9 @@ from geometry_msgs.msg import PoseStamped
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import Constraints, PositionConstraint, OrientationConstraint, MoveItErrorCodes
 from shape_msgs.msg import SolidPrimitive
+import time
+from moveit_msgs.srv import GetCartesianPath
+from moveit_msgs.action import ExecuteTrajectory
 
 HOVER_Z, LOW_Z, DROP_Z = 0.40, 0.30, 0.30
 HOME = (0.3, 0.0, 0.5)
@@ -21,6 +24,8 @@ class Picker(Node):
     def __init__(self):
         super().__init__('pick_cube')
         self.client = ActionClient(self, MoveGroup, 'move_action')
+        self.cart_srv = self.create_client(GetCartesianPath, 'compute_cartesian_path')
+        self.exec_client = ActionClient(self, ExecuteTrajectory, 'execute_trajectory')
         self.cubes = []
         self.create_subscription(String, '/cubes', self.on_cubes, 10)
 
@@ -41,7 +46,7 @@ class Picker(Node):
                                     orientation=pose.pose.orientation,
                                     absolute_x_axis_tolerance=0.05,
                                     absolute_y_axis_tolerance=0.05,
-                                    absolute_z_axis_tolerance=3.14)  # any rotation around the flange
+                                    absolute_z_axis_tolerance=0.1)  # any rotation around the flange
 
         g = MoveGroup.Goal()
         r = g.request
@@ -66,6 +71,31 @@ class Picker(Node):
                 if res.result().result.error_code.val == MoveItErrorCodes.SUCCESS:
                     return
         sys.exit(f'move to ({x}, {y}, {z}) failed {tries} times, stopping')
+
+    def line(self, x, y, z):
+        """Straight-line (Cartesian) move of the flange, no planner. Falls back to move()."""
+        pose = self.goal(x, y, z).request.goal_constraints[0].position_constraints[0] \
+            .constraint_region.primitive_poses[0]
+        req = GetCartesianPath.Request()
+        req.header.frame_id = 'base_link'
+        req.start_state.is_diff = True
+        req.group_name = 'ur_manipulator'
+        req.link_name = 'tool0'
+        req.waypoints = [pose]
+        req.max_step = 0.01
+        req.avoid_collisions = True
+        fut = self.cart_srv.call_async(req)
+        rclpy.spin_until_future_complete(self, fut)
+        res = fut.result()
+        if res is None or res.fraction < 0.95:
+            self.get_logger().info('   line failed, using planner')
+            return self.move(x, y, z)
+        self.get_logger().info(f'=> line to ({x:.3f}, {y:.3f}, {z:.2f})')
+        goal = ExecuteTrajectory.Goal(trajectory=res.solution)
+        send = self.exec_client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(self, send)
+        r = send.result().get_result_async()
+        rclpy.spin_until_future_complete(self, r)
 
 
 def magnet(action, color):
@@ -92,18 +122,21 @@ def main():
     n.get_logger().info(f'{color} cube at ({x}, {y}) -> bin ({bx}, {by})')
 
     n.move(*HOME)
-    n.move(x, y, HOVER_Z)
-    n.move(x, y, LOW_Z)
+
+    t0 = time.time()
+
+    n.move(x, y, HOVER_Z)      # above the cube (planner)
+    n.line(x, y, LOW_Z)        # straight down
     magnet('attach', color)
-    n.move(x, y, HOVER_Z)
+    n.line(x, y, HOVER_Z)      # straight up
     if via:
         n.move(*via, HOVER_Z)
-    n.move(bx, by, HOVER_Z)
-    n.move(bx, by, DROP_Z)
+    n.move(bx, by, HOVER_Z)    # over the bin (planner)
+    n.line(bx, by, DROP_Z)     # straight down
     magnet('detach', color)
-    n.move(bx, by, HOVER_Z)
+    n.line(bx, by, HOVER_Z)    # straight up
     if via:
         n.move(*via, HOVER_Z)
     n.move(*HOME)
-    n.get_logger().info(f'{color} cube sorted!')
+    n.get_logger().info(f'{color} cube sorted in {time.time() - t0:.1f} s')
     rclpy.shutdown()
