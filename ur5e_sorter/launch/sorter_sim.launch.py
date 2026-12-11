@@ -37,5 +37,5 @@ def generate_launch_description():
 
     # waits for move_group by itself, then adds the table and exits
     table = Node(package='ur5e_sorter', executable='add_table', output='screen')
-
-    return LaunchDescription([ur_control, moveit, bridge, detector, table])
+    panel = Node(package='ur5e_sorter', executable='panel', output='screen')
+    return LaunchDescription([ur_control, moveit, bridge, detector, table, panel])

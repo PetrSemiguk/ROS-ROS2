@@ -34,6 +34,7 @@ setup(
              'cube_detector = ur5e_sorter.cube_detector:main',
              'add_table = ur5e_sorter.add_table:main',
              'pick_cube = ur5e_sorter.pick_cube:main',
+             'panel = ur5e_sorter.panel:main',
         ],
     },
 )
