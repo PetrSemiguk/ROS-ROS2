@@ -32,6 +32,7 @@ setup(
              'move_to_pose = ur5e_sorter.move_to_pose:main',
              'cube_detector = ur5e_sorter.cube_detector:main',
              'add_table = ur5e_sorter.add_table:main',
+             'pick_cube = ur5e_sorter.pick_cube:main',
         ],
     },
 )
