@@ -10,7 +10,7 @@ selected with one launch argument.
 
 ![Demo: UR5e sorting cubes from a moving conveyor in MuJoCo](docs/media/demo.gif)
 
-<sub>MuJoCo, conveyor mode: 12 cubes with random color and orientation, sorted 12/12 (video sped up).</sub>
+<sub>MuJoCo, conveyor mode, 4× speed: 12 cubes with random color and orientation, sorted 12/12. Left: MuJoCo, top right: RViz / MoveIt 2, bottom right: operator panel with the overhead camera view and the robot log.</sub>
 
 ## Results
 
