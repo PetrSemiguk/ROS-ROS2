@@ -140,7 +140,6 @@ A few problems solved along the way:
 - [ ] **9.** YOLO detector + OK/NG defect classification
 - [ ] **10.** Vision in the loop, REJECT bin for defects
 - [ ] **11.** State-machine orchestration, failure recovery, 100-object long run
-- [ ] **12.** Docker, CI
 
 ## Credits
 
