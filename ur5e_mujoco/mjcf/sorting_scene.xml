@@ -1,0 +1,128 @@
+<!-- UR5e Vision Sorter: sorting cell for MuJoCo.
+     Ported from ur5e_sorter/worlds/sorting_world.sdf (Gazebo). Same world frame:
+     robot base at the origin, conveyor along Y at x = 0.5 (belt top z = 0.20),
+     3 cubes 4 cm, open bins on the floor, overhead camera at z = 1.2.
+     Factory decor (fence, cabinet, hall) is left out for speed. -->
+<mujoco model="ur5e_sorting_cell">
+  <include file="ur5e.xml"/>
+
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10"/>
+
+  <visual>
+    <headlight diffuse="0.5 0.5 0.5" ambient="0.25 0.25 0.25" specular="0 0 0"/>
+    <global azimuth="150" elevation="-25" offwidth="1280" offheight="960"/>
+    <quality shadowsize="2048"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.62 0.66 0.72" rgb2="0.3 0.32 0.35" width="512" height="3072"/>
+    <texture type="2d" name="floor_tex" builtin="checker" mark="edge" rgb1="0.40 0.41 0.42" rgb2="0.36 0.37 0.38"
+             markrgb="0.3 0.3 0.3" width="300" height="300"/>
+    <material name="floor"   texture="floor_tex" texuniform="true" texrepeat="4 4"/>
+    <material name="frame"   rgba="0.25 0.27 0.30 1"/>
+    <material name="steel"   rgba="0.55 0.57 0.60 1"/>
+    <material name="belt"    rgba="0.08 0.08 0.09 1"/>
+    <material name="side"    rgba="0.33 0.34 0.35 1"/>
+    <material name="red"     rgba="1 0 0 1"/>
+    <material name="green"   rgba="0 1 0 1"/>
+    <material name="blue"    rgba="0 0 1 1"/>
+    <material name="pad_red"   rgba="0.8 0.05 0.05 1"/>
+    <material name="pad_green" rgba="0.05 0.7 0.1 1"/>
+    <material name="pad_blue"  rgba="0.05 0.15 0.8 1"/>
+  </asset>
+
+  <default>
+    <default class="bin_wall">
+      <geom type="box" material="frame" friction="0.8 0.01 0.001"/>
+    </default>
+    <default class="cube">
+      <geom type="box" size="0.02 0.02 0.02" mass="0.05" friction="1.0 0.01 0.001"
+            solref="0.004 1" condim="4"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light name="sun" directional="true" pos="0 0 10" dir="0.5 -0.1 -0.9" diffuse="0.7 0.7 0.7" castshadow="true"/>
+    <light name="cell_fill" pos="0.2 0 3.0" dir="0 0 -1" diffuse="0.35 0.35 0.33" castshadow="false"/>
+
+    <geom name="floor" type="plane" size="0 0 0.05" material="floor"/>
+    <geom name="robot_plate" type="box" size="0.16 0.16 0.0015" pos="0 0 0.0015" material="steel" contype="0" conaffinity="0"/>
+
+    <!-- conveyor: 4.0 m along Y, centred on x = 0.5, belt top at z = 0.20 -->
+    <body name="conveyor" pos="0.5 0 0.1">
+      <geom name="conveyor_collision" type="box" size="0.15 2.0 0.1" rgba="0 0 0 0" friction="1.0 0.01 0.001"/>
+      <geom name="belt"   type="box" size="0.14 2.0 0.01"    pos="0 0 0.09"   material="belt"  contype="0" conaffinity="0"/>
+      <geom name="side_l" type="box" size="0.01 2.0 0.05"    pos="-0.15 0 0.05" material="side" contype="0" conaffinity="0"/>
+      <geom name="side_r" type="box" size="0.01 2.0 0.05"    pos="0.15 0 0.05"  material="side" contype="0" conaffinity="0"/>
+      <geom name="guide_l" type="box" size="0.006 2.0 0.0125" pos="-0.157 0 0.1125" material="steel" contype="0" conaffinity="0"/>
+      <geom name="guide_r" type="box" size="0.006 2.0 0.0125" pos="0.157 0 0.1125"  material="steel" contype="0" conaffinity="0"/>
+      <geom name="roller_a" type="cylinder" size="0.05 0.15" pos="0 2.0 0.05"  euler="0 1.5708 0" material="frame" contype="0" conaffinity="0"/>
+      <geom name="roller_b" type="cylinder" size="0.05 0.15" pos="0 -2.0 0.05" euler="0 1.5708 0" material="frame" contype="0" conaffinity="0"/>
+      <geom name="gearbox" type="box" size="0.08 0.08 0.08" pos="0.24 1.95 0" material="side" contype="0" conaffinity="0"/>
+      <geom name="motor" type="cylinder" size="0.06 0.11" pos="0.42 1.95 0" euler="0 1.5708 0" material="frame" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- open bins: inner 0.20 x 0.20, walls 8 cm -->
+    <body name="bin_red" pos="0 -0.5 0.005">
+      <geom class="bin_wall" name="bin_red_floor" size="0.11 0.11 0.005" pos="0 0 0.005"/>
+      <geom name="bin_red_pad" type="box" size="0.06 0.06 0.0005" pos="0 0 0.0105" material="pad_red" contype="0" conaffinity="0"/>
+      <geom class="bin_wall" size="0.11 0.005 0.04" pos="0 0.105 0.04"/>
+      <geom class="bin_wall" size="0.11 0.005 0.04" pos="0 -0.105 0.04"/>
+      <geom class="bin_wall" size="0.005 0.1 0.04"  pos="0.105 0 0.04"/>
+      <geom class="bin_wall" size="0.005 0.1 0.04"  pos="-0.105 0 0.04"/>
+    </body>
+    <body name="bin_green" pos="-0.45 0 0.005">
+      <geom class="bin_wall" name="bin_green_floor" size="0.11 0.11 0.005" pos="0 0 0.005"/>
+      <geom name="bin_green_pad" type="box" size="0.06 0.06 0.0005" pos="0 0 0.0105" material="pad_green" contype="0" conaffinity="0"/>
+      <geom class="bin_wall" size="0.11 0.005 0.04" pos="0 0.105 0.04"/>
+      <geom class="bin_wall" size="0.11 0.005 0.04" pos="0 -0.105 0.04"/>
+      <geom class="bin_wall" size="0.005 0.1 0.04"  pos="0.105 0 0.04"/>
+      <geom class="bin_wall" size="0.005 0.1 0.04"  pos="-0.105 0 0.04"/>
+    </body>
+    <body name="bin_blue" pos="0 0.5 0.005">
+      <geom class="bin_wall" name="bin_blue_floor" size="0.11 0.11 0.005" pos="0 0 0.005"/>
+      <geom name="bin_blue_pad" type="box" size="0.06 0.06 0.0005" pos="0 0 0.0105" material="pad_blue" contype="0" conaffinity="0"/>
+      <geom class="bin_wall" size="0.11 0.005 0.04" pos="0 0.105 0.04"/>
+      <geom class="bin_wall" size="0.11 0.005 0.04" pos="0 -0.105 0.04"/>
+      <geom class="bin_wall" size="0.005 0.1 0.04"  pos="0.105 0 0.04"/>
+      <geom class="bin_wall" size="0.005 0.1 0.04"  pos="-0.105 0 0.04"/>
+    </body>
+
+    <!-- cubes 4 cm, same start poses as in Gazebo (yaw in radians) -->
+    <body name="cube_red" pos="0.45 -0.1 0.22">
+      <freejoint name="cube_red_joint"/>
+      <geom class="cube" name="cube_red" material="red"/>
+    </body>
+    <body name="cube_green" pos="0.55 0.05 0.22" euler="0 0 0.4">
+      <freejoint name="cube_green_joint"/>
+      <geom class="cube" name="cube_green" material="green"/>
+    </body>
+    <body name="cube_blue" pos="0.4 0.15 0.22" euler="0 0 -0.3">
+      <freejoint name="cube_blue_joint"/>
+      <geom class="cube" name="cube_blue" material="blue"/>
+    </body>
+
+    <!-- overhead camera: same pose and optics as Gazebo (HFOV 0.9 rad, 640x480 -> fovy 39.83 deg).
+         Image "up" points to world +X, as in Gazebo. -->
+    <body name="overhead_camera" pos="0.5 0 1.2">
+      <geom name="camera_housing" type="box" size="0.04 0.05 0.03" pos="0 0 0.045" material="frame" contype="0" conaffinity="0"/>
+      <camera name="overhead" mode="fixed" xyaxes="0 -1 0 1 0 0" fovy="39.83" resolution="640 480"/>
+    </body>
+    <body name="camera_gantry" pos="0.5 0 0">
+      <geom type="box" size="0.04 0.04 0.66"  pos="0.65 0 0.66" material="frame" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.125 0.125 0.01" pos="0.65 0 0.01" material="frame" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.37 0.03 0.03"  pos="0.32 0 1.33" material="frame" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.02 0.02 0.03"  pos="0 0 1.28"    material="frame" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+
+  <keyframe>
+    <!-- robot: 6 joints; then each cube: x y z qw qx qy qz -->
+    <key name="home"
+         qpos="-1.5708 -1.5708 1.5708 -1.5708 -1.5708 0
+               0.45 -0.1 0.22 1 0 0 0
+               0.55 0.05 0.22 0.98007 0 0 0.19867
+               0.4 0.15 0.22 0.98877 0 0 -0.14944"
+         ctrl="-1.5708 -1.5708 1.5708 -1.5708 -1.5708 0"/>
+  </keyframe>
+</mujoco>
