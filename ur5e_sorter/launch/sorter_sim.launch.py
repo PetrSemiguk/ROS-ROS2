@@ -1,7 +1,8 @@
 """One command: simulator + sorting world + UR5e + MoveIt + camera + detector + table + panel.
 
     ros2 launch ur5e_sorter sorter_sim.launch.py              # Gazebo (default, as before)
-    ros2 launch ur5e_sorter sorter_sim.launch.py sim:=mujoco  # MuJoCo (package ur5e_mujoco)
+    ros2 launch ur5e_sorter sorter_sim.launch.py sim:=mujoco  # MuJoCo, Robotiq 2F-85 (real grasp)
+    ros2 launch ur5e_sorter sorter_sim.launch.py sim:=mujoco gripper:=magnet  # MuJoCo, old magnet
 """
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
@@ -31,18 +32,23 @@ def gazebo_sim():
     return [ur_control, bridge]
 
 
-def mujoco_sim():
+def mujoco_sim(gripper):
     """MuJoCo with the same world, robot and controllers; camera and magnet are MuJoCo plugins."""
     return [IncludeLaunchDescription(
         PythonLaunchDescriptionSource(PathJoinSubstitution(
-            [FindPackageShare('ur5e_mujoco'), 'launch', 'ur5e_mujoco_control.launch.py'])))]
+            [FindPackageShare('ur5e_mujoco'), 'launch', 'ur5e_mujoco_control.launch.py'])),
+        launch_arguments={'gripper': gripper}.items())]
 
 
 def launch_setup(context):
     sim = LaunchConfiguration('sim').perform(context)
     if sim not in ('gazebo', 'mujoco'):
         raise RuntimeError(f"sim must be 'gazebo' or 'mujoco', got '{sim}'")
-    sim_actions = mujoco_sim() if sim == 'mujoco' else gazebo_sim()
+    gripper = LaunchConfiguration('gripper').perform(context) or \
+        ('2f85' if sim == 'mujoco' else 'magnet')
+    if gripper not in ('2f85', 'magnet') or (sim == 'gazebo' and gripper != 'magnet'):
+        raise RuntimeError(f"gripper must be '2f85' or 'magnet' (Gazebo: only 'magnet'), got '{gripper}'")
+    sim_actions = mujoco_sim(gripper) if sim == 'mujoco' else gazebo_sim()
 
     # MoveIt + RViz: identical for both simulators
     moveit = IncludeLaunchDescription(
@@ -56,13 +62,15 @@ def launch_setup(context):
     table = Node(package='ur5e_sorter', executable='add_table', output='screen')
     panel = Node(package='ur5e_sorter', executable='panel', output='screen')
     # pick_cube / sort_all (started from the panel) read this to pick the magnet backend
-    env = SetEnvironmentVariable('SORTER_SIM', sim)
-    return [env, *sim_actions, moveit, detector, table, panel]
+    env = [SetEnvironmentVariable('SORTER_SIM', sim), SetEnvironmentVariable('SORTER_GRIPPER', gripper)]
+    return [*env, *sim_actions, moveit, detector, table, panel]
 
 
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('sim', default_value='gazebo',
                               description="Simulator: 'gazebo' or 'mujoco'"),
+        DeclareLaunchArgument('gripper', default_value='',
+                              description="'2f85' or 'magnet'; empty = 2f85 in MuJoCo, magnet in Gazebo"),
         OpaqueFunction(function=launch_setup),
     ])

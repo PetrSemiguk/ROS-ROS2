@@ -16,13 +16,16 @@ from ur5e_sorter_interfaces.msg import DetectedObjectArray
 
 CFG_DIR = os.path.expanduser('~/ros2_ws/src/ROS-ROS2/ur5e_sorter/config')
 CFG = yaml.safe_load(open(os.path.join(CFG_DIR, 'sorter.yaml')))
-HOVER_Z = CFG['heights']['hover']
-LOW_Z = CFG['heights']['grasp']
+SIM = os.environ.get('SORTER_SIM', 'gazebo')            # 'gazebo' or 'mujoco'
+GRIPPER = os.environ.get('SORTER_GRIPPER', 'magnet')    # 'magnet' or '2f85' (MuJoCo only)
+SFX = '_2f85' if GRIPPER == '2f85' else ''               # 2F-85: own heights and poses
+HOVER_Z = CFG['heights' + SFX]['hover']
+LOW_Z = CFG['heights' + SFX]['grasp']
 SPEED = CFG['motion']['cartesian_speed']
 PTP_VEL = CFG['motion']['ptp_velocity']
 PTP_ACC = CFG['motion']['ptp_acceleration']
 BINS = CFG['bins']                         # color -> taught pose name
-POSES_FILE = os.path.join(CFG_DIR, 'poses.yaml')
+POSES_FILE = os.path.join(CFG_DIR, f'poses{SFX}.yaml')
 
 
 class Picker(Node):
@@ -34,6 +37,42 @@ class Picker(Node):
         self.poses = yaml.safe_load(open(POSES_FILE))
         self.cubes = []
         self.create_subscription(DetectedObjectArray, '/detections', self.on_cubes, 10)
+        if GRIPPER == '2f85':
+            from sensor_msgs.msg import JointState
+            from std_msgs.msg import Float64MultiArray
+            self.finger = None                     # right_driver_joint, 0 open .. ~0.78 closed
+            self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
+            self.grip_pub = self.create_publisher(Float64MultiArray, '/gripper_controller/commands', 10)
+            self.grip_msg = Float64MultiArray
+
+    def on_joints(self, msg):
+        if 'right_driver_joint' in msg.name:
+            self.finger = msg.position[msg.name.index('right_driver_joint')]
+
+    def wait(self, sec):
+        end = time.time() + sec
+        while time.time() < end:
+            rclpy.spin_once(self, timeout_sec=0.05)
+
+    def grip(self, close):
+        """Robotiq 2F-85: open/close and wait until the fingers stop. Returns True if a cube is held."""
+        g = CFG['gripper_2f85']
+        end = time.time() + 2.0
+        while self.grip_pub.get_subscription_count() == 0 and time.time() < end:
+            self.wait(0.05)                        # first call: wait for gripper_controller
+        self.grip_pub.publish(self.grip_msg(data=[g['close'] if close else g['open']]))
+        self.wait(0.3)                             # let the command arrive and the fingers start
+        last, end = None, time.time() + 2.0
+        while time.time() < end:                   # fingers move ~0.4 s, then stop
+            self.wait(0.1)
+            if last is not None and self.finger is not None and abs(self.finger - last) < 0.002:
+                break
+            last = self.finger
+        held = close and self.finger is not None and self.finger < g['held_below']
+        self.get_logger().info(f'   gripper {"close" if close else "open"}: '
+                               f'finger {self.finger if self.finger is None else round(self.finger, 3)}'
+                               f'{" -> cube held" if held else ""}')
+        return held
 
     def on_cubes(self, msg):
         self.cubes = [{'color': o.label, 'x': o.position.x, 'y': o.position.y}
@@ -126,7 +165,6 @@ class Picker(Node):
         rclpy.spin_until_future_complete(self, r)
 
 
-SIM = os.environ.get('SORTER_SIM', 'gazebo')   # 'gazebo' or 'mujoco'
 _mj_magnet = {}
 
 
@@ -163,17 +201,30 @@ def wait_cubes(n, timeout=3.0):
 
 
 def pick_one(n, cube):
-    """One full cycle for one detected cube. Returns cycle time, s."""
+    """One full cycle for one detected cube. Returns cycle time, s (None if the grasp failed)."""
     color, x, y = cube['color'], cube['x'], cube['y']
-    n.get_logger().info(f'{color} cube at ({x:.3f}, {y:.3f}) -> {BINS[color]}')
+    n.get_logger().info(f'{color} cube at ({x:.3f}, {y:.3f}) -> {BINS[color]} [{GRIPPER}]')
     t0 = time.time()
     n.go('pre_pick')
+    if GRIPPER == '2f85':
+        n.grip(False)                              # open before going down
     n.line(x, y, HOVER_Z)
     n.line(x, y, LOW_Z)
-    magnet('attach', color)
+    if GRIPPER == '2f85':
+        if not n.grip(True):                       # close and check that the cube is between the fingers
+            n.get_logger().warn(f'{color} cube not grasped, back off and look again')
+            n.grip(False)
+            n.line(x, y, HOVER_Z)
+            n.go('home')
+            return None
+    else:
+        magnet('attach', color)
     n.line(x, y, HOVER_Z)
     n.go(BINS[color])
-    magnet('detach', color)
+    if GRIPPER == '2f85':
+        n.grip(False)                              # release over the bin
+    else:
+        magnet('detach', color)
     n.go('home')
     dt = time.time() - t0
     n.get_logger().info(f'{color} cube sorted in {dt:.1f} s')
@@ -199,19 +250,27 @@ def main():
     cube = next((c for c in cubes if c['color'] == color), None)
     if cube is None:
         sys.exit(f'No {color} cube found, seen: {[c["color"] for c in cubes]}')
-    pick_one(n, cube)
+    if pick_one(n, cube) is None:
+        sys.exit(f'{color} cube was not grasped')
     rclpy.shutdown()
 
 
 def sort_all():
     """Sort every cube on the table until the camera sees none."""
     n = start_node()
-    times = []
+    times, misses = [], 0
     while True:
         cubes = wait_cubes(n)
         if not cubes:
             break
-        times.append(pick_one(n, cubes[0]))
+        dt = pick_one(n, cubes[0])
+        if dt is None:
+            misses += 1
+            if misses >= 3:
+                sys.exit('3 failed grasps in a row, stopping')
+            continue
+        misses = 0
+        times.append(dt)
     if times:
         n.get_logger().info(f'Table clear: {len(times)} cubes in {sum(times):.1f} s, '
                             f'avg {sum(times) / len(times):.1f} s/cube')

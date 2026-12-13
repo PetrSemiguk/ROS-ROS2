@@ -10,6 +10,9 @@ controller_manager:
     joint_trajectory_controller:
       type: joint_trajectory_controller/JointTrajectoryController
 
+    gripper_controller:     # only with gripper:=2f85
+      type: forward_command_controller/ForwardCommandController
+
 joint_trajectory_controller:
   ros__parameters:
     joints:
@@ -36,3 +39,10 @@ joint_trajectory_controller:
       wrist_1_joint: { trajectory: 0.2, goal: 0.1 }
       wrist_2_joint: { trajectory: 0.2, goal: 0.1 }
       wrist_3_joint: { trajectory: 0.2, goal: 0.1 }
+
+# Robotiq 2F-85: publish [0.0] (open) .. [0.8] (closed) to /gripper_controller/commands
+gripper_controller:
+  ros__parameters:
+    joints:
+      - right_driver_joint
+    interface_name: position

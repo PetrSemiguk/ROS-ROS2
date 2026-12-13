@@ -1,0 +1,9 @@
+# Taught poses for the Robotiq 2F-85 (flange 0.10 m higher than with the magnet).
+# All share one arm configuration; only the base rotates.
+joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+poses:
+  home:      [-2.8392, -1.4242, -1.6751, -1.6130, 1.5708, -1.2684]   # = pre_pick
+  pre_pick:  [-2.8392, -1.4242, -1.6751, -1.6130, 1.5708, -1.2684]   # above table center, flange z 0.50
+  bin_red:   [-4.4100, -1.4242, -1.6751, -1.6130, 1.5708, -1.2684]   # -90 deg
+  bin_blue:  [-1.2684, -1.4242, -1.6751, -1.6130, 1.5708, -1.2684]   # +90 deg
+  bin_green: [ 0.3024, -1.4242, -1.6751, -1.6130, 1.5708, -1.2684]   # 180 deg

@@ -10,3 +10,11 @@ bins:               # class -> taught pose name in poses.yaml
   red: bin_red
   green: bin_green
   blue: bin_blue
+# Robotiq 2F-85 (MuJoCo, gripper:=2f85): the fingertips are 0.156 m below the flange
+heights_2f85:
+  hover: 0.50       # flange Z: fingertips 0.10 m above the cube top
+  grasp: 0.376      # flange Z: fingertips at the cube middle (0.22)
+gripper_2f85:
+  open: 0.0         # right_driver_joint command
+  close: 0.8
+  held_below: 0.7   # closed on a cube ~0.45, closed on nothing ~0.78

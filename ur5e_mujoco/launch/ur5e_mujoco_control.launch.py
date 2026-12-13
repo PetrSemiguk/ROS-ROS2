@@ -2,10 +2,12 @@
 
     ros2 launch ur5e_mujoco ur5e_mujoco_control.launch.py
     ros2 launch ur5e_mujoco ur5e_mujoco_control.launch.py launch_rviz:=true headless:=true
+    ros2 launch ur5e_mujoco ur5e_mujoco_control.launch.py gripper:=magnet   # old magnet mode
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, Shutdown
 from launch.conditions import IfCondition
+from launch.substitutions import PythonExpression
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterFile, ParameterValue
@@ -17,11 +19,13 @@ def generate_launch_description():
     headless = LaunchConfiguration('headless')
     launch_rviz = LaunchConfiguration('launch_rviz')
     initial_controller = LaunchConfiguration('initial_joint_controller')
+    gripper = LaunchConfiguration('gripper')
 
     robot_description = {'robot_description': ParameterValue(Command([
         PathJoinSubstitution([FindExecutable(name='xacro')]), ' ',
         PathJoinSubstitution([pkg, 'urdf', 'ur5e_mujoco.urdf.xacro']),
         ' headless:=', headless,
+        ' gripper:=', gripper,
     ]), value_type=str)}
     controllers = PathJoinSubstitution([pkg, 'config', 'ur_controllers.yaml'])
     plugins = PathJoinSubstitution([pkg, 'config', 'mujoco_plugins.yaml'])
@@ -40,6 +44,10 @@ def generate_launch_description():
              arguments=[name, '--param-file', controllers])
         for name in ['joint_state_broadcaster', initial_controller]
     ]
+    spawners.append(Node(
+        package='controller_manager', executable='spawner', output='screen',
+        arguments=['gripper_controller', '--param-file', controllers],
+        condition=IfCondition(PythonExpression(["'", gripper, "' == '2f85'"]))))
 
     rviz = Node(package='rviz2', executable='rviz2', output='log',
                 arguments=['-d', PathJoinSubstitution(
@@ -49,6 +57,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('headless', default_value='false'),
+        DeclareLaunchArgument('gripper', default_value='2f85',
+                              description="'2f85' (Robotiq, real grasp) or 'magnet'"),
         DeclareLaunchArgument('launch_rviz', default_value='false'),
         DeclareLaunchArgument('initial_joint_controller', default_value='joint_trajectory_controller'),
         rsp, sim, *spawners, rviz,
