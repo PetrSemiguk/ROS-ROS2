@@ -1,6 +1,6 @@
 # UR5e Vision-Guided Sorting Cell
 
-**ROS 2 · MoveIt 2 · MuJoCo · Gazebo Sim · OpenCV · C++ / Python**
+**ROS 2 · MoveIt 2 · RViz 2 · MuJoCo · Gazebo Sim · OpenCV · C++ / Python**
 
 A simulated industrial pick-and-place cell: a **UR5e** arm with a **Robotiq 2F-85** gripper
 finds objects with an overhead camera, estimates their position and orientation,
@@ -48,6 +48,19 @@ selected with one launch argument.
 - All tuning (heights, speeds, color → bin mapping) lives in YAML, not in code.
 
 ![Operator panel after a conveyor run](docs/media/conveyor_panel.png)
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Robotics framework | ROS 2, ros2_control, launch (Python), custom `.msg` interfaces |
+| Motion planning | MoveIt 2 (MoveGroup action, Cartesian paths, Pilz PTP) |
+| Visualization | RViz 2 (robot state, planned trajectories, planning scene), OpenCV operator panel |
+| Simulation | MuJoCo (MJCF, MuJoCo Menagerie, mujoco_ros2_control), Gazebo Sim, ros_gz_bridge |
+| Perception | OpenCV, cv_bridge |
+| Languages | Python (rclpy), C++ (MuJoCo plugins) |
+| Robot description | URDF / xacro, MJCF, SDF |
+| Environment | Ubuntu on WSL2, Git / GitHub |
 
 ## Architecture
 
