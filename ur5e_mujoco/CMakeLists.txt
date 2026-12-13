@@ -8,8 +8,8 @@ find_package(pluginlib REQUIRED)
 find_package(mujoco_ros2_control_plugins REQUIRED)
 find_package(mujoco_vendor REQUIRED)
 
-# Magnet plugin for mujoco_ros2_control (counterpart of Gazebo DetachableJoint)
-add_library(ur5e_mujoco_magnet SHARED src/magnet_plugin.cpp)
+# mujoco_ros2_control plugins: magnet (counterpart of Gazebo DetachableJoint) and conveyor + feeder
+add_library(ur5e_mujoco_magnet SHARED src/magnet_plugin.cpp src/conveyor_plugin.cpp)
 target_compile_features(ur5e_mujoco_magnet PUBLIC cxx_std_17)
 target_link_libraries(ur5e_mujoco_magnet PUBLIC
   mujoco_ros2_control_plugins::mujoco_ros2_control_plugins

@@ -20,6 +20,7 @@ CFG = yaml.safe_load(open(os.path.join(CFG_DIR, 'sorter.yaml')))
 SIM = os.environ.get('SORTER_SIM', 'gazebo')            # 'gazebo' or 'mujoco'
 GRIPPER = os.environ.get('SORTER_GRIPPER', 'magnet')    # 'magnet' or '2f85' (MuJoCo only)
 SFX = '_2f85' if GRIPPER == '2f85' else ''               # 2F-85: own heights and poses
+CONVEYOR = os.environ.get('SORTER_CONVEYOR', 'false') == 'true'   # moving belt + feeder (MuJoCo)
 HOVER_Z = CFG['heights' + SFX]['hover']
 LOW_Z = CFG['heights' + SFX]['grasp']
 SPEED = CFG['motion']['cartesian_speed']
@@ -204,6 +205,26 @@ def wait_cubes(n, timeout=3.0):
     return [c for c in n.cubes if c['color'] in BINS]
 
 
+def wait_zone_cube(n, timeout):
+    """Conveyor: wait until a cube stands still in the pick zone (the belt stops it there).
+    Returns that cube, or None if no part arrived within timeout."""
+    cfg = CFG['conveyor']
+    last = None
+    end = time.time() + timeout
+    while time.time() < end:
+        n.cubes = []
+        while not n.cubes and time.time() < end:
+            rclpy.spin_once(n, timeout_sec=0.2)
+        zone = [c for c in n.cubes if c['color'] in BINS and abs(c['y'] - cfg['pick_y']) < cfg['zone']]
+        cube = zone[0] if zone else None
+        # two camera frames in a row with the same position: the part is not moving any more
+        if cube and last and cube['color'] == last['color'] and \
+                math.hypot(cube['x'] - last['x'], cube['y'] - last['y']) < 0.003:
+            return cube
+        last = cube
+    return None
+
+
 def pick_one(n, cube):
     """One full cycle for one detected cube. Returns cycle time, s (None if the grasp failed)."""
     color, x, y = cube['color'], cube['x'], cube['y']
@@ -266,11 +287,19 @@ def sort_all():
     """Sort every cube on the table until the camera sees none."""
     n = start_node()
     times, misses = [], 0
+    if CONVEYOR:
+        n.get_logger().info('Conveyor mode: picking parts as they arrive in the pick zone')
     while True:
-        cubes = wait_cubes(n)
-        if not cubes:
-            break
-        dt = pick_one(n, cubes[0])
+        if CONVEYOR:
+            cube = wait_zone_cube(n, CFG['conveyor']['wait'])
+            if cube is None:
+                break
+        else:
+            cubes = wait_cubes(n)
+            if not cubes:
+                break
+            cube = cubes[0]
+        dt = pick_one(n, cube)
         if dt is None:
             misses += 1
             if misses >= 3:
@@ -279,7 +308,7 @@ def sort_all():
         misses = 0
         times.append(dt)
     if times:
-        n.get_logger().info(f'Table clear: {len(times)} cubes in {sum(times):.1f} s, '
+        n.get_logger().info(f'{"Line empty" if CONVEYOR else "Table clear"}: {len(times)} cubes in {sum(times):.1f} s, '
                             f'avg {sum(times) / len(times):.1f} s/cube')
     else:
         n.get_logger().info('Table is already empty')

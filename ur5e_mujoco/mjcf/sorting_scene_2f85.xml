@@ -102,6 +102,45 @@
       <geom class="cube" name="cube_blue" material="blue"/>
     </body>
 
+    <!-- spare cubes for the conveyor feeder (ConveyorPlugin): parked on the floor behind the robot,
+         out of reach and out of the camera view; the plugin puts them on the belt one by one -->
+    <body name="cube_red_1" pos="-1.2 -0.45 0.021">
+      <freejoint name="cube_red_1_joint"/>
+      <geom class="cube" name="cube_red_1" material="red"/>
+    </body>
+    <body name="cube_green_1" pos="-1.2 -0.30 0.021">
+      <freejoint name="cube_green_1_joint"/>
+      <geom class="cube" name="cube_green_1" material="green"/>
+    </body>
+    <body name="cube_blue_1" pos="-1.2 -0.15 0.021">
+      <freejoint name="cube_blue_1_joint"/>
+      <geom class="cube" name="cube_blue_1" material="blue"/>
+    </body>
+    <body name="cube_red_2" pos="-1.2 -0.00 0.021">
+      <freejoint name="cube_red_2_joint"/>
+      <geom class="cube" name="cube_red_2" material="red"/>
+    </body>
+    <body name="cube_green_2" pos="-1.2 0.15 0.021">
+      <freejoint name="cube_green_2_joint"/>
+      <geom class="cube" name="cube_green_2" material="green"/>
+    </body>
+    <body name="cube_blue_2" pos="-1.2 0.30 0.021">
+      <freejoint name="cube_blue_2_joint"/>
+      <geom class="cube" name="cube_blue_2" material="blue"/>
+    </body>
+    <body name="cube_red_3" pos="-1.2 0.45 0.021">
+      <freejoint name="cube_red_3_joint"/>
+      <geom class="cube" name="cube_red_3" material="red"/>
+    </body>
+    <body name="cube_green_3" pos="-1.2 0.60 0.021">
+      <freejoint name="cube_green_3_joint"/>
+      <geom class="cube" name="cube_green_3" material="green"/>
+    </body>
+    <body name="cube_blue_3" pos="-1.2 0.75 0.021">
+      <freejoint name="cube_blue_3_joint"/>
+      <geom class="cube" name="cube_blue_3" material="blue"/>
+    </body>
+
     <!-- overhead camera: same pose and optics as Gazebo (HFOV 0.9 rad, 640x480 -> fovy 39.83 deg).
          Image "up" points to world +X, as in Gazebo. -->
     <body name="overhead_camera" pos="0.5 0 1.2">
@@ -123,7 +162,16 @@
                0 0 0 0 0 0 0 0
                0.45 -0.1 0.22 1 0 0 0
                0.55 0.05 0.22 0.98007 0 0 0.19867
-               0.4 0.15 0.22 0.98877 0 0 -0.14944"
+               0.4 0.15 0.22 0.98877 0 0 -0.14944
+               -1.2 -0.45 0.021 1 0 0 0
+               -1.2 -0.30 0.021 1 0 0 0
+               -1.2 -0.15 0.021 1 0 0 0
+               -1.2 -0.00 0.021 1 0 0 0
+               -1.2 0.15 0.021 1 0 0 0
+               -1.2 0.30 0.021 1 0 0 0
+               -1.2 0.45 0.021 1 0 0 0
+               -1.2 0.60 0.021 1 0 0 0
+               -1.2 0.75 0.021 1 0 0 0"
          ctrl="-2.8409 -1.4461 -1.9129 -1.3534 1.5708 -1.2701 0"/>
   </keyframe>
 </mujoco>

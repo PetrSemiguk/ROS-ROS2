@@ -7,4 +7,12 @@
       rigidly attach a cube to tool0 and release it. MuJoCo counterpart of the Gazebo DetachableJoint.
     </description>
   </class>
+  <class name="ur5e_mujoco/ConveyorPlugin"
+         type="ur5e_mujoco::ConveyorPlugin"
+         base_class_type="mujoco_ros2_control_plugins::MuJoCoROS2ControlPluginBase">
+    <description>
+      Moving belt with a feeder: puts the cube_* bodies on the belt one by one, carries them along +Y
+      and stops the belt while a part is in the pick zone. /conveyor/enable (std_msgs/Bool).
+    </description>
+  </class>
 </library>

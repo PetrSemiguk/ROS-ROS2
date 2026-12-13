@@ -18,3 +18,8 @@ gripper_2f85:
   open: 0.0         # right_driver_joint command
   close: 0.8
   held_below: 0.7   # closed on a cube ~0.45, closed on nothing ~0.78
+# Moving conveyor (MuJoCo, conveyor:=true): the belt stops when a part reaches the pick zone
+conveyor:
+  pick_y: -0.15     # pick zone centre on the belt (= stop_y in ur5e_mujoco/config/conveyor.yaml)
+  zone: 0.06        # m: a detected cube closer than this to pick_y is in the zone
+  wait: 20.0        # s without a part in the zone -> the line is empty, stop

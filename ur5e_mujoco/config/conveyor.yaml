@@ -1,0 +1,15 @@
+# Moving conveyor + feeder (ur5e_mujoco/ConveyorPlugin). Loaded by ur5e_mujoco_control.launch.py;
+# it only runs with conveyor:=true (or after: ros2 topic pub --once /conveyor/enable std_msgs/msg/Bool "{data: true}").
+# Write decimals with a dot (0.15, 1.0): the plugin reads them as doubles.
+/**:
+  ros__parameters:
+    mujoco_plugins:
+      sorter_conveyor:
+        type: "ur5e_mujoco/ConveyorPlugin"
+        belt_speed: 0.15        # m/s, along +Y
+        spawn_y: -1.0           # where parts are put on the belt (out of the camera view)
+        stop_y: -0.15           # pick zone: belt stops when a part gets here (camera sees it, the arm does not hide it)
+        spawn_gap: 0.6          # m between parts on the belt
+        spawn_x_jitter: 0.04    # m, random offset across the belt
+        spawn_count: 0          # parts to feed, 0 = all 12 cubes in the magazine
+        seed: 0                 # 0 = random order every run, any other number = repeatable order
