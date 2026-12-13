@@ -117,12 +117,12 @@
   </worldbody>
 
   <keyframe>
-    <!-- robot: 6 joints; then each cube: x y z qw qx qy qz -->
+    <!-- robot: 6 joints (= home in ur5e_sorter/config/poses.yaml); then each cube: x y z qw qx qy qz -->
     <key name="home"
-         qpos="-1.5708 -1.5708 1.5708 -1.5708 -1.5708 0
+         qpos="-2.8409 -1.4461 -1.9129 -1.3534 1.5708 -1.2701
                0.45 -0.1 0.22 1 0 0 0
                0.55 0.05 0.22 0.98007 0 0 0.19867
                0.4 0.15 0.22 0.98877 0 0 -0.14944"
-         ctrl="-1.5708 -1.5708 1.5708 -1.5708 -1.5708 0"/>
+         ctrl="-2.8409 -1.4461 -1.9129 -1.3534 1.5708 -1.2701"/>
   </keyframe>
 </mujoco>

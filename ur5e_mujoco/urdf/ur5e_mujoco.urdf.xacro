@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<!-- UR5e for MuJoCo: the standard ur_description arm + a ros2_control block that uses
+     mujoco_ros2_control instead of gz_ros2_control. Same frames, joint names and
+     controller names as the Gazebo setup, so MoveIt and ur5e_sorter work unchanged. -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="ur">
+  <xacro:arg name="name" default="ur"/>
+  <xacro:arg name="ur_type" default="ur5e"/>
+  <xacro:arg name="tf_prefix" default=""/>
+  <xacro:arg name="mujoco_model" default="$(find ur5e_mujoco)/mjcf/sorting_scene.xml"/>
+  <xacro:arg name="headless" default="false"/>
+
+  <xacro:include filename="$(find ur_description)/urdf/ur_macro.xacro"/>
+
+  <link name="world"/>
+
+  <xacro:ur_robot
+    name="$(arg name)"
+    tf_prefix="$(arg tf_prefix)"
+    parent="world"
+    joint_limits_parameters_file="$(find ur_description)/config/$(arg ur_type)/joint_limits.yaml"
+    kinematics_parameters_file="$(find ur_description)/config/$(arg ur_type)/default_kinematics.yaml"
+    physical_parameters_file="$(find ur_description)/config/$(arg ur_type)/physical_parameters.yaml"
+    visual_parameters_file="$(find ur_description)/config/$(arg ur_type)/visual_parameters.yaml"
+    force_abs_paths="true">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </xacro:ur_robot>
+
+  <!-- MuJoCo position actuators only accept a "position" command interface -->
+  <xacro:macro name="mj_joint" params="joint">
+    <joint name="$(arg tf_prefix)${joint}">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+  </xacro:macro>
+
+  <ros2_control name="$(arg name)" type="system">
+    <hardware>
+      <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
+      <param name="mujoco_model">$(arg mujoco_model)</param>
+      <!-- start in the "home" keyframe: taught home pose + cubes on the conveyor -->
+      <param name="initial_keyframe">home</param>
+      <param name="headless">$(arg headless)</param>
+    </hardware>
+    <xacro:mj_joint joint="shoulder_pan_joint"/>
+    <xacro:mj_joint joint="shoulder_lift_joint"/>
+    <xacro:mj_joint joint="elbow_joint"/>
+    <xacro:mj_joint joint="wrist_1_joint"/>
+    <xacro:mj_joint joint="wrist_2_joint"/>
+    <xacro:mj_joint joint="wrist_3_joint"/>
+  </ros2_control>
+</robot>

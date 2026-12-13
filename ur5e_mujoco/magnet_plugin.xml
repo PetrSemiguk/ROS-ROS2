@@ -1,0 +1,10 @@
+<library path="ur5e_mujoco_magnet">
+  <class name="ur5e_mujoco/MagnetPlugin"
+         type="ur5e_mujoco::MagnetPlugin"
+         base_class_type="mujoco_ros2_control_plugins::MuJoCoROS2ControlPluginBase">
+    <description>
+      Magnetic gripper for the sorter: /sorter/attach_COLOR and /sorter/detach_COLOR (std_msgs/Empty)
+      rigidly attach a cube to tool0 and release it. MuJoCo counterpart of the Gazebo DetachableJoint.
+    </description>
+  </class>
+</library>

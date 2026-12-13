@@ -1,0 +1,15 @@
+# mujoco_ros2_control plugins: publish the overhead camera on the same topic as the Gazebo bridge
+/**:
+  ros__parameters:
+    mujoco_plugins:
+      mujoco_camera_plugin:
+        type: "mujoco_ros2_control_plugins/CameraPlugin"
+        camera_publish_rate: 10.0
+        overhead:
+          policy: streaming
+          frame_name: overhead_camera_frame
+          image_topic: /camera/image
+          info_topic: /camera/camera_info
+          depth_topic: /camera/depth
+      sorter_magnet:
+        type: "ur5e_mujoco/MagnetPlugin"

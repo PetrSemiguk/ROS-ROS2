@@ -126,8 +126,31 @@ class Picker(Node):
         rclpy.spin_until_future_complete(self, r)
 
 
+SIM = os.environ.get('SORTER_SIM', 'gazebo')   # 'gazebo' or 'mujoco'
+_mj_magnet = {}
+
+
 def magnet(action, color):
+    if SIM == 'mujoco':
+        mujoco_magnet(action, color)
+        return
     subprocess.run(['gz', 'topic', '-t', f'/sorter/{action}_{color}', '-m', 'gz.msgs.Empty', '-p', ''])
+
+
+def mujoco_magnet(action, color):
+    """Same topics as the Gazebo magnet, but as ROS topics (served by ur5e_mujoco/MagnetPlugin)."""
+    from std_msgs.msg import Empty
+    if not _mj_magnet:
+        node = rclpy.create_node('sorter_magnet')
+        _mj_magnet['node'] = node
+        for a in ('attach', 'detach'):
+            for c in ('red', 'green', 'blue'):
+                _mj_magnet[(a, c)] = node.create_publisher(Empty, f'/sorter/{a}_{c}', 10)
+    pub = _mj_magnet[(action, color)]
+    end = time.time() + 2.0
+    while pub.get_subscription_count() == 0 and time.time() < end:
+        time.sleep(0.05)                      # first call: wait for discovery of the plugin
+    pub.publish(Empty())
 
 
 def wait_cubes(n, timeout=3.0):
