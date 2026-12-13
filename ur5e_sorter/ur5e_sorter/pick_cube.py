@@ -1,3 +1,4 @@
+import math
 import os
 import subprocess
 import sys
@@ -75,15 +76,18 @@ class Picker(Node):
         return held
 
     def on_cubes(self, msg):
-        self.cubes = [{'color': o.label, 'x': o.position.x, 'y': o.position.y}
+        self.cubes = [{'color': o.label, 'x': o.position.x, 'y': o.position.y, 'yaw': o.yaw}
                       for o in msg.objects if o.ok]
 
-    def goal(self, x, y, z):
-        """Flange (tool0) at (x, y, z), pointing straight down."""
+    def goal(self, x, y, z, yaw=0.0):
+        """Flange (tool0) at (x, y, z), pointing straight down, turned by yaw around world Z.
+        yaw = 0: tool0 x (the 2F-85 finger closing direction) along world x."""
         pose = PoseStamped()
         pose.header.frame_id = 'base_link'
         pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = x, y, z
-        pose.pose.orientation.x, pose.pose.orientation.w = 1.0, 0.0   # 180 deg about X
+        # Rz(yaw) * Rx(180 deg)
+        pose.pose.orientation.x, pose.pose.orientation.y = math.cos(yaw / 2), math.sin(yaw / 2)
+        pose.pose.orientation.z, pose.pose.orientation.w = 0.0, 0.0
 
         pos = PositionConstraint(header=pose.header, link_name='tool0', weight=1.0)
         pos.constraint_region.primitives = [SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[0.005])]
@@ -115,11 +119,11 @@ class Picker(Node):
         rclpy.spin_until_future_complete(self, res)
         return res.result().result.error_code.val == MoveItErrorCodes.SUCCESS
 
-    def move(self, x, y, z, tries=3):
+    def move(self, x, y, z, yaw=0.0, tries=3):
         """Planner move to a Cartesian pose (fallback only)."""
         for i in range(1, tries + 1):
             self.get_logger().info(f'-> ({x:.3f}, {y:.3f}, {z:.2f}) try {i}')
-            if self.execute(self.goal(x, y, z)):
+            if self.execute(self.goal(x, y, z, yaw)):
                 return
         sys.exit(f'move to ({x}, {y}, {z}) failed {tries} times, stopping')
 
@@ -140,9 +144,9 @@ class Picker(Node):
             if not self.execute(g):
                 sys.exit(f'pose {name} failed')
 
-    def line(self, x, y, z):
+    def line(self, x, y, z, yaw=0.0):
         """Straight-line (Cartesian) move of the flange. Falls back to move()."""
-        pose = self.goal(x, y, z).request.goal_constraints[0].position_constraints[0] \
+        pose = self.goal(x, y, z, yaw).request.goal_constraints[0].position_constraints[0] \
             .constraint_region.primitive_poses[0]
         req = GetCartesianPath.Request()
         req.header.frame_id = 'base_link'
@@ -157,7 +161,7 @@ class Picker(Node):
         res = fut.result()
         if res is None or res.fraction < 0.95:
             self.get_logger().info('   line failed, using planner')
-            return self.move(x, y, z)
+            return self.move(x, y, z, yaw)
         self.get_logger().info(f'=> line to ({x:.3f}, {y:.3f}, {z:.2f})')
         send = self.exec_client.send_goal_async(ExecuteTrajectory.Goal(trajectory=res.solution))
         rclpy.spin_until_future_complete(self, send)
@@ -203,23 +207,26 @@ def wait_cubes(n, timeout=3.0):
 def pick_one(n, cube):
     """One full cycle for one detected cube. Returns cycle time, s (None if the grasp failed)."""
     color, x, y = cube['color'], cube['x'], cube['y']
-    n.get_logger().info(f'{color} cube at ({x:.3f}, {y:.3f}) -> {BINS[color]} [{GRIPPER}]')
+    # 2F-85: turn the wrist so the fingers land on two parallel faces (grasp orientation from vision)
+    yaw = cube.get('yaw', 0.0) if GRIPPER == '2f85' else 0.0
+    n.get_logger().info(f'{color} cube at ({x:.3f}, {y:.3f}), yaw {math.degrees(yaw):.0f} deg '
+                        f'-> {BINS[color]} [{GRIPPER}]')
     t0 = time.time()
     n.go('pre_pick')
     if GRIPPER == '2f85':
         n.grip(False)                              # open before going down
-    n.line(x, y, HOVER_Z)
-    n.line(x, y, LOW_Z)
+    n.line(x, y, HOVER_Z, yaw)
+    n.line(x, y, LOW_Z, yaw)
     if GRIPPER == '2f85':
         if not n.grip(True):                       # close and check that the cube is between the fingers
             n.get_logger().warn(f'{color} cube not grasped, back off and look again')
             n.grip(False)
-            n.line(x, y, HOVER_Z)
+            n.line(x, y, HOVER_Z, yaw)
             n.go('home')
             return None
     else:
         magnet('attach', color)
-    n.line(x, y, HOVER_Z)
+    n.line(x, y, HOVER_Z, yaw)
     n.go(BINS[color])
     if GRIPPER == '2f85':
         n.grip(False)                              # release over the bin

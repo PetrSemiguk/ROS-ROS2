@@ -42,6 +42,15 @@ class CubeDetector(Node):
         y = CAM_Y - (u - img_w / 2) * k          # image right = world -y
         return round(float(x), 3), round(float(y), 3)
 
+    @staticmethod
+    def contour_yaw(c):
+        """Cube rotation around world Z from the contour's min-area rectangle, rad.
+        A cube looks the same every 90 deg, so the result is in [-45, 45) deg."""
+        box = cv2.boxPoints(cv2.minAreaRect(c))
+        du, dv = box[1] - box[0]                   # one rectangle edge in the image
+        yaw = np.arctan2(-du, -dv)                 # image (u, v) -> world (x, y) = (-v, -u)
+        return round(float((yaw + np.pi / 4) % (np.pi / 2) - np.pi / 4), 3)
+
     def on_image(self, msg):
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
@@ -62,19 +71,20 @@ class CubeDetector(Node):
                 m = cv2.moments(c)
                 u, v = int(m['m10'] / m['m00']), int(m['m01'] / m['m00'])  # pixel center
                 wx, wy = self.pixel_to_world(u, v, img_w, img_h)
-                found.append((color, wx, wy))
+                yaw = self.contour_yaw(c)
+                found.append((color, wx, wy, yaw))
                 cv2.rectangle(frame, (x, y), (x + w, y + h), DRAW[color], 2)
-                cv2.putText(frame, f'{color} ({wx}, {wy})', (x, y - 5),
+                cv2.putText(frame, f'{color} ({wx}, {wy}) {np.degrees(yaw):.0f}deg', (x, y - 5),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.45, DRAW[color], 1)
         self.get_logger().info(f'{len(found)} cubes: {found}', throttle_duration_sec=2.0)
         self.pub.publish(self.bridge.cv2_to_imgmsg(frame, encoding='bgr8'))
-        cubes = [{'color': c, 'x': x, 'y': y} for c, x, y in found]
+        cubes = [{'color': c, 'x': x, 'y': y, 'yaw': a} for c, x, y, a in found]
         self.cubes_pub.publish(String(data=json.dumps(cubes)))
         arr = DetectedObjectArray()
         arr.header = msg.header                 # same timestamp as the camera frame
         arr.header.frame_id = 'world'
-        for c, x, y in found:
-            o = DetectedObject(label=c, ok=True, confidence=1.0)
+        for c, x, y, a in found:
+            o = DetectedObject(label=c, ok=True, confidence=1.0, yaw=float(a))
             o.position.x, o.position.y, o.position.z = float(x), float(y), CUBE_TOP_Z
             arr.objects.append(o)
         self.det_pub.publish(arr)
